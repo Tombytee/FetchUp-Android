@@ -1,22 +1,49 @@
 # FetchUp
-GitHub releases se files download karne wala Android app (Kotlin + Compose, Android 8.0+).
 
-## Release
-1. Repo > Settings > Secrets and variables > Actions mein `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` add karo.
-2. Code `main` branch par upload karo. APK apne aap ban kar Releases mein aa jayega (version pichhle release se ek number aage).
+A clean Android app for browsing and downloading files from GitHub Releases.
 
-Manual build: Actions > Release > Run workflow. Version tags (`v1.2.0`) bhi chalte hain.
-Keystore aur passwords kabhi repo mein commit mat karo, aur unka backup rakho.
+[**Download the latest APK**](https://github.com/Tombytee/FetchUp-Android/releases/latest)
 
-## Local build
-Android Studio (Ladybug ya naya), JDK 17, SDK 35. Folder open karke Sync karo.
-`gradlew` scripts aur wrapper jar ZIP mein nahi hain; command line ke liye `gradle wrapper --gradle-version 8.9` chalao.
+## Features
 
-## Updater
-Latest non-prerelease release check hota hai. APK ke saath `SHA256SUMS.txt` zaroori hai; mismatch par file delete ho jati hai.
-Repository public honi chahiye.
+- **Fetch releases** from any public repository using a URL or `owner/repository`, with one-tap paste
+- **Release history** with notes, assets, file sizes and download counts
+- **Smart APK detection** that recommends a build for your device's processor
+- **Download manager** with progress, speed, pause, resume, retry and background downloads
+- **Built-in updater** that verifies SHA-256 checksums before an update can be installed
+- **Light, Dark and System themes** with a floating navigation bar
 
-## Limitations
-- Auto update check app kholne par hota hai, background schedule par nahi.
-- Navigation bar translucent hai, real backdrop blur nahi.
-- GitHub bina login ke lagbhag 60 requests/hour deta hai; history latest 30 releases tak.
+## Requirements
+
+Android 8.0 or newer.
+
+## Installation
+
+1. Download the APK from the [Releases page](https://github.com/Tombytee/FetchUp-Android/releases/latest).
+2. Open it and allow installation from your browser or file manager if Android asks.
+3. Later updates can be installed from **Settings > Check for updates**.
+
+## Building from source
+
+Open the project in Android Studio (Ladybug or newer) with JDK 17 and Android SDK 35. The Gradle wrapper scripts are not included; to build from the command line, install Gradle 8.9 and run `gradle assembleDebug`.
+
+## Releasing
+
+Add these repository secrets under **Settings > Secrets and variables > Actions**:
+
+| Secret | Value |
+|---|---|
+| `KEYSTORE_BASE64` | Base64-encoded keystore |
+| `KEYSTORE_PASSWORD` | Keystore password |
+| `KEY_ALIAS` | Key alias |
+| `KEY_PASSWORD` | Key password |
+
+Changes to the app or build files pushed to `main` are built, signed and published automatically. You can also run the **Release** workflow manually or push a tag such as `v1.2.0`.
+
+Never commit the keystore or passwords. Keep a backup: updates must be signed with the same key.
+
+## Known limitations
+
+- Automatic update checks run when the app is opened, not in the background.
+- GitHub limits anonymous API requests (about 60 per hour).
+- The release history shows up to 30 recent releases.
