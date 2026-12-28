@@ -1,12 +1,14 @@
 name: Release
 on:
   push:
+    branches: [main]
     tags: ['v*']
+    paths: ['app/**', '*.gradle.kts', 'gradle.properties', '.github/workflows/**']
   workflow_dispatch:
     inputs:
       version:
         description: Version such as 1.0.1
-        required: true
+        required: false
 permissions:
   contents: write
 jobs:
@@ -20,7 +22,7 @@ jobs:
         with: { gradle-version: '8.9' }
       - name: Build, sign and publish
         env:
-          INPUT_VERSION: ${{ inputs.version || github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version || (github.ref_type == 'tag' && github.ref_name) || format('1.0.{0}', github.run_number) }}
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -29,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           export VERSION_NAME="${INPUT_VERSION#v}"
-          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "Use a version like 1.2.3"; exit 1; }
+          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]{1,2}\.[0-9]{1,4}$ ]] || { echo "Use a version like 1.2.3"; exit 1; }
           [ -n "$KEYSTORE_BASE64" ] || { echo "Signing secrets are missing"; exit 1; }
           export KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
           echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
