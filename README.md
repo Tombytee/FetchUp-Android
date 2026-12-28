@@ -3,7 +3,7 @@ GitHub releases se files download karne wala Android app (Kotlin + Compose, Andr
 
 ## Release
 1. Repo > Settings > Secrets and variables > Actions mein `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` add karo.
-2. Code `main` branch par upload karo. APK apne aap ban kar Releases mein aa jayega (version 1.0.N).
+2. Code `main` branch par upload karo. APK apne aap ban kar Releases mein aa jayega (version pichhle release se ek number aage).
 
 Manual build: Actions > Release > Run workflow. Version tags (`v1.2.0`) bhi chalte hain.
 Keystore aur passwords kabhi repo mein commit mat karo, aur unka backup rakho.

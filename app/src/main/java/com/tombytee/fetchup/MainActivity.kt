@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,6 +29,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -37,6 +42,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.*
+
+private val DownloadIcon = ImageVector.Builder("Download", 24.dp, 24.dp, 24f, 24f).apply {
+    path(stroke = SolidColor(Color.Black), strokeLineWidth = 2f,
+        strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+        moveTo(12f, 3f); lineTo(12f, 15f)
+        moveTo(7f, 10f); lineTo(12f, 15f); lineTo(17f, 10f)
+        moveTo(5f, 21f); lineTo(19f, 21f)
+    }
+}.build()
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
@@ -52,6 +66,7 @@ fun Root() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("settings", 0) }
     val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
     var tab by remember { mutableIntStateOf(0) }
     var theme by remember { mutableStateOf(prefs.getString("theme", "System")!!) }
     var auto by remember { mutableStateOf(prefs.getBoolean("auto", true)) }
@@ -128,10 +143,18 @@ fun Root() {
                             }
                             item {
                                 Panel {
-                                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                                        shape = RoundedCornerShape(16.dp), placeholder = { Text("owner/repo or GitHub URL") },
-                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                        keyboardActions = KeyboardActions(onSearch = { load(query) }))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true,
+                                            shape = RoundedCornerShape(16.dp), placeholder = { Text("owner/repo or URL") },
+                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                            keyboardActions = KeyboardActions(onSearch = { load(query) }))
+                                        Spacer(Modifier.width(8.dp))
+                                        FilledTonalButton({
+                                            val text = clipboard.getText()?.text?.trim()
+                                            if (text.isNullOrEmpty()) failure = "Clipboard is empty"
+                                            else { query = text; failure = null }
+                                        }) { Text("Paste") }
+                                    }
                                     Button({ load(query) }, Modifier.fillMaxWidth().height(50.dp), enabled = !loading) { Text("Get releases") }
                                     if (recent.isNotEmpty()) Chips {
                                         recent.forEach { r -> AssistChip({ load(r) }, { Text(r) }) }
@@ -275,7 +298,7 @@ fun NavPill(tab: Int, select: (Int) -> Unit, modifier: Modifier) {
         .background(scheme.surface.copy(alpha = 0.9f)).border(1.dp, Color.Gray.copy(alpha = 0.25f), CircleShape).padding(6.dp)) {
         Box(Modifier.offset(x = x).size(96.dp, 54.dp).clip(CircleShape).background(scheme.primary.copy(alpha = 0.16f)))
         Row {
-            listOf("Home" to Icons.Rounded.Home, "Downloads" to Icons.Rounded.KeyboardArrowDown,
+            listOf("Home" to Icons.Rounded.Home, "Downloads" to DownloadIcon,
                 "Settings" to Icons.Rounded.Settings).forEachIndexed { i, (label, icon) ->
                 val tint by androidx.compose.animation.animateColorAsState(if (i == tab) scheme.primary else Color.Gray, label = "tint")
                 Column(Modifier.size(96.dp, 54.dp).clip(CircleShape).clickable { select(i) },
