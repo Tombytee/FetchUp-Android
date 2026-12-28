@@ -12,7 +12,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionName = v
-        versionCode = v.split('.').map { it.toInt() }.let { it[0] * 10000 + it[1] * 100 + it[2] }
+        versionCode = v.split('.').map { it.toInt() }.let { it[0] * 1000000 + it[1] * 10000 + it[2] }
     }
     signingConfigs {
         System.getenv("KEYSTORE_FILE")?.let { path ->

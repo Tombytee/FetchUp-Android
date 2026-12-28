@@ -1,25 +1,12 @@
 # FetchUp
 GitHub releases se files download karne wala Android app (Kotlin + Compose, Android 8.0+).
 
-## Signing (sirf ek baar)
-    keytool -genkeypair -v -keystore fetchup.jks -alias fetchup -keyalg RSA -keysize 4096 -validity 10000
-    base64 -w0 fetchup.jks > keystore.b64     # macOS: base64 -i fetchup.jks -o keystore.b64
-
-Repo > Settings > Secrets and variables > Actions mein ye secrets banao:
-`KEYSTORE_BASE64` (keystore.b64 ka content), `KEYSTORE_PASSWORD`, `KEY_ALIAS` (fetchup), `KEY_PASSWORD`.
-
-**`fetchup.jks` aur passwords ka backup rakho.** Key kho gayi to purane installs update nahi honge.
-Keystore kabhi commit mat karo.
-
 ## Release
-    git init && git add . && git commit -m "FetchUp 1.0.0"
-    git branch -M main
-    git remote add origin https://github.com/Tombytee/FetchUp-Android.git
-    git push -u origin main
-    git tag v1.0.0 && git push origin v1.0.0
+1. Repo > Settings > Secrets and variables > Actions mein `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` add karo.
+2. Code `main` branch par upload karo. APK apne aap ban kar Releases mein aa jayega (version 1.0.N).
 
-Manual build: Actions > Release > Run workflow > version daalo. Har release ka version pichhle se bada rakho.
-Upload karte waqt hidden `.github` folder zaroor include ho.
+Manual build: Actions > Release > Run workflow. Version tags (`v1.2.0`) bhi chalte hain.
+Keystore aur passwords kabhi repo mein commit mat karo, aur unka backup rakho.
 
 ## Local build
 Android Studio (Ladybug ya naya), JDK 17, SDK 35. Folder open karke Sync karo.
