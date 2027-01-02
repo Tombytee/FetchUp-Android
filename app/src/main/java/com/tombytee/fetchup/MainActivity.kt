@@ -1,6 +1,17 @@
 package com.tombytee.fetchup
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import android.app.NotificationManager
 import android.os.Build
 import android.os.Bundle
@@ -124,96 +135,124 @@ fun Root() {
             isAppearanceLightNavigationBars = !dark
         }
     }
-    val colors = if (dark) darkColorScheme(primary = Color(0xFF0A84FF), onPrimary = Color.White,
-        background = Color.Black, surface = Color(0xFF1C1C1E), secondaryContainer = Color(0xFF2C3A4F))
-    else lightColorScheme(primary = Color(0xFF007AFF), background = Color(0xFFF2F2F7),
-        surface = Color.White, secondaryContainer = Color(0xFFDCEBFF))
+    val colors = if (dark) darkColorScheme(primary = Color(0xFF7C8CFF), onPrimary = Color(0xFF0B1030),
+        background = Color(0xFF0B0D12), surface = Color(0xFF151821), onSurfaceVariant = Color(0xFF9BA1B0),
+        secondaryContainer = Color(0xFF272D4A), outlineVariant = Color(0xFF262A36))
+    else lightColorScheme(primary = Color(0xFF4457E6), background = Color(0xFFF4F5FA), surface = Color.White,
+        onSurfaceVariant = Color(0xFF646A7A), secondaryContainer = Color(0xFFE3E7FF), outlineVariant = Color(0xFFE4E6EF))
+    val type = Typography(
+        headlineLarge = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
+        titleMedium = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp))
+    val focus = LocalFocusManager.current
+    val lists = List(3) { rememberLazyListState() }
+    var apkOnly by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    fun fetch(s: String) { focus.clearFocus(); expanded = false; load(s) }
 
-    MaterialTheme(colorScheme = colors) {
+    MaterialTheme(colorScheme = colors, typography = type) {
         Surface(Modifier.fillMaxSize(), color = colors.background) {
             Box {
-                AnimatedContent(tab, label = "tab", transitionSpec = { fadeIn() togetherWith fadeOut() }) { current ->
+                AnimatedContent(tab, label = "tab", transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (fadeIn() + slideInHorizontally { dir * it / 8 }) togetherWith fadeOut()
+                }) { current ->
                     when (current) {
-                        0 -> Screen("FetchUp") {
+                        0 -> Screen("FetchUp", "GitHub releases, one tap away", lists[0]) {
                             if (update != null) item {
                                 Panel {
-                                    Title("Update available: ${update!!.first.tag}")
+                                    Title("Update ${update!!.first.tag} is ready")
                                     Button({ tab = 2 }) { Text("View update") }
                                 }
                             }
                             item {
                                 Panel {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true,
-                                            shape = RoundedCornerShape(16.dp), placeholder = { Text("owner/repo or URL") },
-                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                            keyboardActions = KeyboardActions(onSearch = { load(query) }))
-                                        Spacer(Modifier.width(8.dp))
+                                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                                        shape = RoundedCornerShape(18.dp), placeholder = { Text("owner/repo or GitHub URL") },
+                                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                                        trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, "Clear") } },
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                        keyboardActions = KeyboardActions(onSearch = { fetch(query) }))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         FilledTonalButton({
-                                            val text = clipboard.getText()?.text?.trim()
-                                            if (text.isNullOrEmpty()) failure = "Clipboard is empty"
-                                            else { query = text; failure = null }
-                                        }) { Text("Paste") }
+                                            val t = clipboard.getText()?.text?.trim().orEmpty()
+                                            if (t.isEmpty()) failure = "Clipboard is empty"
+                                            else { query = t; if (parseRepo(t) != null) fetch(t) else failure = "Clipboard has no repository link" }
+                                        }, Modifier.height(50.dp)) { Text("Paste") }
+                                        Button({ fetch(query) }, Modifier.weight(1f).height(50.dp), enabled = !loading && query.isNotBlank()) {
+                                            Text(if (loading) "Fetching" else "Get releases")
+                                        }
                                     }
-                                    Button({ load(query) }, Modifier.fillMaxWidth().height(50.dp), enabled = !loading) { Text("Get releases") }
-                                    if (recent.isNotEmpty()) Chips {
-                                        recent.forEach { r -> AssistChip({ load(r) }, { Text(r) }) }
-                                    }
+                                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                                 }
                             }
-                            if (loading) item { Box(Modifier.fillMaxWidth(), Alignment.Center) { CircularProgressIndicator() } }
-                            failure?.let { msg -> item { Panel { Text(msg, color = colors.error); TextButton({ load(query) }) { Text("Try again") } } } }
+                            if (recent.isNotEmpty() && picked == null) item {
+                                Panel {
+                                    Title("Recent")
+                                    recent.forEach { r ->
+                                        Text(r, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { fetch(r) }.padding(vertical = 10.dp))
+                                    }
+                                    TextButton({ recent = emptyList(); prefs.edit().remove("recent").apply() }) { Text("Clear history") }
+                                }
+                            }
+                            failure?.let { msg -> item { Panel { Text(msg, color = colors.error); if (query.isNotBlank()) TextButton({ fetch(query) }) { Text("Try again") } } } }
                             if (list?.isEmpty() == true) item { Panel { Title("No releases yet"); Text("This repository has not published a release.") } }
                             picked?.let { rel ->
                                 item {
                                     Panel {
-                                        Text(rel.tag, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                                        Text((if (rel.pre) "Pre-release, " else "") + "published ${rel.date}", color = Color.Gray)
+                                        Text(recent.firstOrNull().orEmpty(), color = colors.primary)
+                                        Text(rel.tag, style = type.headlineLarge)
                                         Chips {
-                                            list.orEmpty().forEach { r -> FilterChip(r == rel, { picked = r }, { Text(r.tag) }) }
+                                            Tag(if (rel.pre) "Pre-release" else "Stable")
+                                            Tag(rel.date)
+                                            Tag("${rel.assets.size} files")
+                                            Tag("${rel.assets.sumOf { it.count }} downloads")
                                         }
-                                        Text(rel.notes.ifBlank { "No release notes" },
-                                            Modifier.clickable { expanded = !expanded },
-                                            maxLines = if (expanded) Int.MAX_VALUE else 6)
+                                        Chips { list.orEmpty().forEach { r -> FilterChip(r == rel, { picked = r; expanded = false }, { Text(r.tag) }) } }
+                                        Text(rel.notes.ifBlank { "No release notes" }, color = colors.onSurfaceVariant,
+                                            maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis)
+                                        Row {
+                                            if (rel.notes.isNotBlank()) TextButton({ expanded = !expanded }) { Text(if (expanded) "Show less" else "Read more") }
+                                            TextButton({
+                                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/${recent.firstOrNull()}/releases/tag/${Uri.encode(rel.tag)}"))) }
+                                            }) { Text("Open on GitHub") }
+                                        }
                                     }
                                 }
-                                if (rel.assets.isEmpty()) item { Panel { Text("This release has no attached files.") } }
-                                val best = rel.assets.maxOfOrNull { score(it.name) } ?: 0
-                                items(rel.assets.sortedByDescending { score(it.name) }, key = { it.id }) { a ->
+                                item { Chips { FilterChip(!apkOnly, { apkOnly = false }, { Text("All files") }); FilterChip(apkOnly, { apkOnly = true }, { Text("APK only") }) } }
+                                val shown = rel.assets.filter { !apkOnly || it.name.endsWith(".apk", true) }.sortedByDescending { score(it.name) }
+                                val best = shown.maxOfOrNull { score(it.name) } ?: 0
+                                if (shown.isEmpty()) item { Panel { Text("No matching files in this release.") } }
+                                items(shown, key = { it.id }) { a ->
+                                    val apk = a.name.endsWith(".apk", true)
+                                    val d = downloads.find { it.id == a.id }
                                     Panel {
+                                        if (best >= 70 && score(a.name) == best) Tag("Best for your device")
                                         Title(a.name)
-                                        if (best >= 70 && score(a.name) == best) Text("Recommended for this device", color = colors.primary)
-                                        val type = a.name.substringAfterLast('.', "file").uppercase()
-                                        val abi = if (type == "APK") abiOf(a.name) ?: "architecture not stated" else ""
-                                        Text("$type, ${sizeText(a.size)}, ${a.count} downloads\n$abi".trim(), color = Color.Gray)
+                                        Text("${a.name.substringAfterLast('.', "file").uppercase()} • ${sizeText(a.size)} • ${a.count} downloads" +
+                                            if (apk) " • ${abiOf(a.name) ?: "architecture not stated"}" else "", color = colors.onSurfaceVariant)
                                         if (score(a.name) == 10) Text("Built for a different processor", color = colors.error)
-                                        Button({ enqueue(context, a); tab = 1 }) { Text("Download") }
+                                        if (d == null) Button({ enqueue(context, a); tab = 1 }) { Text("Download") }
+                                        else FilledTonalButton({ tab = 1 }) { Text("View in Downloads") }
                                     }
                                 }
                             }
-                            item {
-                                Text("This device: ${Build.SUPPORTED_ABIS.first()}, Android ${Build.VERSION.RELEASE}", color = Color.Gray)
-                            }
+                            item { Text("Your device: ${Build.SUPPORTED_ABIS.first()} • Android ${Build.VERSION.RELEASE}", color = colors.onSurfaceVariant) }
                         }
-                        1 -> Screen("Downloads") {
-                            if (downloads.isEmpty()) item { Panel { Title("Nothing downloaded yet"); Text("Pick a file on Home to start.") } }
+                        1 -> Screen("Downloads", "${downloads.count { it.status == "RUNNING" }} active • ${downloads.size} total", lists[1]) {
+                            if (downloads.isEmpty()) item { Panel { Title("No downloads yet"); Text("Files you download appear here."); Button({ tab = 0 }) { Text("Find releases") } } }
                             items(downloads, key = { it.id }) { DownloadCard(it) }
                         }
-                        else -> Screen("Settings") {
+                        else -> Screen("Settings", "Make FetchUp yours", lists[2]) {
                             item {
                                 Panel {
                                     Title("Appearance")
-                                    Chips {
-                                        listOf("System", "Light", "Dark").forEach { t ->
-                                            FilterChip(theme == t, { theme = t; prefs.edit().putString("theme", t).apply() }, { Text(t) })
-                                        }
-                                    }
+                                    Chips { listOf("System", "Light", "Dark").forEach { t -> FilterChip(theme == t, { theme = t; prefs.edit().putString("theme", t).apply() }, { Text(t) }) } }
                                 }
                             }
                             item {
                                 Panel {
                                     Title("App updates")
-                                    Text(updateText)
+                                    Text(updateText, color = colors.onSurfaceVariant)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text("Check when the app opens", Modifier.weight(1f))
                                         Switch(auto, { auto = it; prefs.edit().putBoolean("auto", it).apply() })
@@ -231,39 +270,45 @@ fun Root() {
                                     Title("Storage")
                                     val root = Store.root(context)
                                     val used = remember(downloads) { root.walk().filter { it.isFile }.sumOf { it.length() } }
-                                    Text("Downloads use ${sizeText(used)}\n${sizeText((root.parentFile ?: root).usableSpace)} free")
-                                    TextButton({ downloads.filter { it.status != "RUNNING" }.forEach { send(context, "cancel", it.id) } }) {
-                                        Text("Delete all inactive downloads")
-                                    }
+                                    Text("Downloads use ${sizeText(used)} • ${sizeText((root.parentFile ?: root).usableSpace)} free")
+                                    TextButton({ confirm = true }, enabled = downloads.any { it.status != "RUNNING" }) { Text("Delete inactive downloads") }
                                 }
                             }
                             item { Panel { Title("About"); Text("FetchUp ${BuildConfig.VERSION_NAME}\ngithub.com/$OWN_REPO") } }
                         }
                     }
                 }
-                NavPill(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
+                NavDock(tab, downloads.count { it.status == "RUNNING" }, { focus.clearFocus(); tab = it }, Modifier.align(Alignment.BottomCenter))
+                if (confirm) AlertDialog({ confirm = false },
+                    title = { Text("Delete downloads?") }, text = { Text("Finished, paused and failed files will be removed.") },
+                    confirmButton = { TextButton({ downloads.filter { it.status != "RUNNING" }.forEach { send(context, "cancel", it.id) }; confirm = false }) { Text("Delete") } },
+                    dismissButton = { TextButton({ confirm = false }) { Text("Keep") } })
             }
         }
     }
 }
 
 @Composable
-fun Screen(title: String, content: LazyListScope.() -> Unit) {
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding().imePadding(),
-        contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 130.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text(title, fontSize = 34.sp, fontWeight = FontWeight.Bold) }
+fun Screen(title: String, subtitle: String, state: LazyListState, content: LazyListScope.() -> Unit) {
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding().imePadding(), state,
+        contentPadding = PaddingValues(20.dp, 20.dp, 20.dp, 140.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item { Column { Text(title, style = MaterialTheme.typography.headlineLarge); Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
         content()
     }
 }
 
 @Composable
 fun Panel(content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surface)
-        .animateContentSize().padding(16.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surface)
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(26.dp)).animateContentSize().padding(18.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
 
 @Composable
-fun Title(text: String) = Text(text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+fun Title(text: String) = Text(text, style = MaterialTheme.typography.titleMedium)
+
+@Composable
+fun Tag(text: String) = Text(text, Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer)
+    .padding(horizontal = 10.dp, vertical = 5.dp), fontSize = 12.sp, fontWeight = FontWeight.Medium)
 
 @Composable
 fun Chips(content: @Composable RowScope.() -> Unit) =
@@ -272,13 +317,15 @@ fun Chips(content: @Composable RowScope.() -> Unit) =
 @Composable
 fun DownloadCard(d: Dl) {
     val c = LocalContext.current
+    val progress = if (d.total > 0) (d.done.toFloat() / d.total).coerceIn(0f, 1f) else 0f
     Panel {
+        Chips { Tag(d.status.lowercase().replaceFirstChar { it.uppercase() }); Tag("${(progress * 100).toInt()}%") }
         Title(d.name)
-        if (d.total > 0) LinearProgressIndicator({ (d.done.toFloat() / d.total).coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
-        val state = d.status.lowercase().replaceFirstChar { it.uppercase() }
-        Text("$state, ${sizeText(d.done)} of ${sizeText(d.total)}" + if (d.status == "RUNNING") ", ${sizeText(d.speed)}/s" else "", color = Color.Gray)
+        if (d.status != "DONE") LinearProgressIndicator({ progress }, Modifier.fillMaxWidth())
+        val eta = if (d.status == "RUNNING" && d.speed > 0) " • ${sizeText(d.speed)}/s • ${(d.total - d.done).coerceAtLeast(0) / d.speed}s left" else ""
+        Text("${sizeText(d.done)} of ${sizeText(d.total)}$eta", color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (d.error.isNotEmpty()) Text(d.error, color = MaterialTheme.colorScheme.error)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             when (d.status) {
                 "RUNNING" -> Button({ send(c, "pause", d.id) }) { Text("Pause") }
                 "PAUSED" -> Button({ send(c, "run", d.id) }) { Text("Resume") }
@@ -286,27 +333,29 @@ fun DownloadCard(d: Dl) {
                 else -> Button({ install(c, d) }) { Text(if (d.name.endsWith(".apk", true)) "Install" else "Open") }
             }
             TextButton({ send(c, "cancel", d.id) }) { Text(if (d.status == "DONE") "Delete" else "Cancel") }
+            if (d.status == "DONE") IconButton({ share(c, d) }) { Icon(Icons.Rounded.Share, "Share file") }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NavPill(tab: Int, select: (Int) -> Unit, modifier: Modifier) {
-    val scheme = MaterialTheme.colorScheme
-    val x by animateDpAsState(96.dp * tab, spring(dampingRatio = 0.75f, stiffness = 400f), label = "pill")
-    Box(modifier.navigationBarsPadding().padding(bottom = 12.dp).shadow(10.dp, CircleShape).clip(CircleShape)
-        .background(scheme.surface.copy(alpha = 0.9f)).border(1.dp, Color.Gray.copy(alpha = 0.25f), CircleShape).padding(6.dp)) {
-        Box(Modifier.offset(x = x).size(96.dp, 54.dp).clip(CircleShape).background(scheme.primary.copy(alpha = 0.16f)))
-        Row {
-            listOf("Home" to Icons.Rounded.Home, "Downloads" to DownloadIcon,
-                "Settings" to Icons.Rounded.Settings).forEachIndexed { i, (label, icon) ->
-                val tint by androidx.compose.animation.animateColorAsState(if (i == tab) scheme.primary else Color.Gray, label = "tint")
-                Column(Modifier.size(96.dp, 54.dp).clip(CircleShape).clickable { select(i) },
-                    Arrangement.Center, Alignment.CenterHorizontally) {
-                    Icon(icon, null, tint = tint)
-                    Text(label, color = tint, fontSize = 11.sp)
+fun NavDock(tab: Int, active: Int, select: (Int) -> Unit, modifier: Modifier) {
+    val s = MaterialTheme.colorScheme
+    Row(modifier.navigationBarsPadding().padding(bottom = 14.dp).shadow(18.dp, CircleShape).clip(CircleShape)
+        .background(s.surface.copy(alpha = 0.96f)).border(1.dp, s.outlineVariant, CircleShape).padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("Home" to Icons.Rounded.Home, "Downloads" to DownloadIcon, "Settings" to Icons.Rounded.Settings)
+            .forEachIndexed { i, (label, icon) ->
+                val on = i == tab
+                val bg by animateColorAsState(if (on) s.primary else Color.Transparent, label = "bg")
+                val fg by animateColorAsState(if (on) s.onPrimary else s.onSurfaceVariant, label = "fg")
+                Row(Modifier.height(52.dp).clip(CircleShape).background(bg).clickable { select(i) }
+                    .animateContentSize(spring(dampingRatio = 0.8f)).padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    BadgedBox(badge = { if (i == 1 && active > 0) Badge { Text("$active") } }) { Icon(icon, label, tint = fg) }
+                    if (on) Text(label, Modifier.padding(start = 8.dp), color = fg, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
-        }
     }
 }

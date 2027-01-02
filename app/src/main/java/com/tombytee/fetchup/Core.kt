@@ -30,6 +30,8 @@ fun fetchText(url: String): String {
             403, 429 -> error("GitHub rate limit reached. Try again later.")
             else -> error("GitHub request failed (HTTP $code)")
         }
+    } catch (e: java.io.IOException) {
+        error("Could not reach GitHub. Check your internet connection.")
     } finally { c.disconnect() }
 }
 

@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
+import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.*
@@ -77,6 +78,7 @@ fun send(c: Context, action: String, id: Long) {
 
 fun enqueue(c: Context, a: Asset) {
     val old = Store.items.value.find { it.id == a.id }
+    if (old?.status == "RUNNING") return
     if (old?.status == "DONE" && Store.file(c, old).exists() && (a.sha == null || a.sha == old.sha)) return
     // A finished file with a different checksum must be fetched again.
     if (old?.status == "DONE") Store.file(c, old).delete()
@@ -102,9 +104,22 @@ fun install(c: Context, d: Dl) {
     }
     val uri = FileProvider.getUriForFile(c, "${c.packageName}.files", f)
     val intent = Intent(Intent.ACTION_VIEW)
-        .setDataAndType(uri, if (apk) "application/vnd.android.package-archive" else "*/*")
+        .setDataAndType(uri, if (apk) "application/vnd.android.package-archive" else mime(d.name))
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { c.startActivity(intent) }.onFailure { toast("No app can open this file") }
+}
+
+private fun mime(name: String) =
+    MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.').lowercase()) ?: "*/*"
+
+fun share(c: Context, d: Dl) {
+    val f = Store.file(c, d)
+    if (!f.exists()) return Toast.makeText(c, "File is missing", Toast.LENGTH_SHORT).show()
+    val uri = FileProvider.getUriForFile(c, "${c.packageName}.files", f)
+    val send = Intent(Intent.ACTION_SEND).setType(mime(d.name)).putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    send.clipData = ClipData.newRawUri(d.name, uri)
+    c.startActivity(Intent.createChooser(send, "Share or save file"))
 }
 
 private fun sha256(f: File): String {
